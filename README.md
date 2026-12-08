@@ -24,3 +24,10 @@ Verified on 2026-11-20; see [deployed addresses and version evidence](https://gi
 The linked Nitro children also match `v1.4.2` sources. These are source-equivalent versions, separate from image tags.
 
 Existing CAS devnet and OP Celo configs remain workflow build fixtures; shared genesis files remain network inputs.
+
+ApeChain mainnet CAS is in preparation: its [measured config](chain-configs/cas/apechain-mainnet.json)
+uses the checklist-provided feed signer and a 10,000-entry queue candidate. Live
+`signatureV2` verification and capacity qualification remain pending. See the
+[CAS build and readiness guide](aws-nitro/cas/README.md) for
+the app reproduction baseline, pending final app release, mainnet workflow inputs,
+release identity change and cutover gates.
