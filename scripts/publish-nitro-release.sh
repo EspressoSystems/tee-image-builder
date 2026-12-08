@@ -2,6 +2,7 @@
 # Shared release publisher for Nitro/Arb, Nitro/CAS and Nitro/OP.
 # Usage: bash scripts/publish-nitro-release.sh TAG TITLE MEASUREMENTS_JSON [ASSET...]
 # Assets accept gh's path#display-name syntax.
+# RELEASE_IMMUTABLE=true opts into create-only publishing (used by CAS).
 set -euo pipefail
 
 RELEASE_TAG=${1:?release tag required}
@@ -11,7 +12,7 @@ shift 3
 : "${GITHUB_REPOSITORY:?}" "${GITHUB_SHA:?}"
 
 RELEASE_URL="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}"
-NOTES=$(mktemp)
+NOTES=$(mktemp "${TMPDIR:-/tmp}/nitro-release-notes.XXXXXXXX")
 trap 'rm -f "$NOTES"' EXIT
 
 # Preserve the established table format while allowing chain-specific fields.
@@ -41,15 +42,25 @@ trap 'rm -f "$NOTES"' EXIT
   done
 } > "$NOTES"
 
-if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+if [[ "${RELEASE_IMMUTABLE:-false}" == true ]]; then
+  # Fail if this build identity already exists. Never edit its notes or assets.
+  gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+    --title "$RELEASE_TITLE" --notes-file "$NOTES" --draft
+  gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+    "${MEASUREMENTS}#measurements.json" "$@"
+  # Publish only our newly created draft, after every asset upload succeeds.
+  gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+elif gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
   gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
     --title "$RELEASE_TITLE" --notes-file "$NOTES"
 else
   gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
     --title "$RELEASE_TITLE" --notes-file "$NOTES"
 fi
-gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-  "${MEASUREMENTS}#measurements.json" "$@" --clobber
+if [[ "${RELEASE_IMMUTABLE:-false}" != true ]]; then
+  gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+    "${MEASUREMENTS}#measurements.json" "$@" --clobber
+fi
 
 if [[ -n "${GITHUB_ENV:-}" ]]; then
   echo "RELEASE_URL=$RELEASE_URL" >> "$GITHUB_ENV"

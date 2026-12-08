@@ -4,7 +4,8 @@
 # Builds a self-contained AWS Nitro EIF runner image for the CAS Rust service
 # and pushes a single tag to the registry:
 #
-#   aws-nitro-cas:<chain>-<tag>  — self-contained runner (what Terraform/ECS deploys).
+#   aws-nitro-cas:<chain>-cas<app-hash>-cfg<config-hash>-r<run>-a<attempt>
+#   Each workflow attempt gets a new release/tag; deploy the recorded image digest.
 #
 # Config source of truth: chain-configs/cas/<chain>.json
 #   The config is baked into the image, so its bytes are part of PCR0.
@@ -136,6 +137,13 @@ jobs:
           echo "CONFIG_HASH=${CONFIG_HASH}" >> $GITHUB_ENV
           echo "Config hash: ${CONFIG_HASH}"
 
+      - name: Set unique CAS build identity
+        run: |
+          RELEASE_TAG=$(bash scripts/cas-release-tag.sh \
+            "$CHAIN" "$CAS_IMAGE_PATH" "$CONFIG_HASH" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT")
+          echo "RELEASE_TAG=${RELEASE_TAG}" >> "$GITHUB_ENV"
+          echo "EIF_TAG=${EIF_IMAGE_NAME}:${RELEASE_TAG}" >> "$GITHUB_ENV"
+
       # Keep Enclaver's bundled Nitro CLI compatible with the Docker image store.
       - name: Stop preinstalled Docker
         run: sudo systemctl stop docker.service docker.socket
@@ -205,9 +213,6 @@ jobs:
 
       - name: Build EIF and capture measurements
         run: |
-          EIF_TAG="${{ env.EIF_IMAGE_NAME }}:${{ env.CHAIN }}-${{ env.CAS_IMAGE_TAG }}"
-          echo "EIF_TAG=${EIF_TAG}" >> $GITHUB_ENV
-
           # enclaver build wraps cas-image:latest (from the previous step) into an EIF
           # and produces a local image tagged as per enclaver.yaml target field.
           BUILD_OUTPUT=$(sudo enclaver build --file ./aws-nitro/cas/enclaver/enclaver.yaml)
@@ -233,49 +238,15 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_IMMUTABLE: 'true'
         run: |
-          RELEASE_TAG="${{ env.CHAIN }}-${{ env.CAS_IMAGE_TAG }}"
           RELEASE_URL="${{ github.server_url }}/${{ github.repository }}/releases/tag/${RELEASE_TAG}"
           BASE_URL="${{ github.server_url }}/${{ github.repository }}/releases/download/${RELEASE_TAG}"
           CONFIG_URL="${BASE_URL}/committed-config.json"
           echo "RELEASE_URL=${RELEASE_URL}" >> $GITHUB_ENV
 
-          # measurements.json. Source of truth for all verifiable values
-          jq -n \
-            --arg chain "${{ env.CHAIN }}" \
-            --arg cas_image "${{ env.CAS_IMAGE_PATH }}" \
-            --arg runner_image "${{ env.EIF_TAG }}" \
-            --arg pcr0 "${{ env.PCR0 }}" \
-            --arg pcr1 "${{ env.PCR1 }}" \
-            --arg pcr2 "${{ env.PCR2 }}" \
-            --arg enclave_hash "${{ env.ENCLAVE_HASH }}" \
-            --arg config_hash "${{ env.CONFIG_HASH }}" \
-            --arg config_url "${CONFIG_URL}" \
-            --arg build_workflow "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-            --arg git_sha "${{ github.sha }}" \
-            '{
-              chain: $chain,
-              "tee-type": "AWS Nitro (CAS)",
-              "cas-image": $cas_image,
-              "runner-image": $runner_image,
-              pcr0: $pcr0,
-              pcr1: $pcr1,
-              pcr2: $pcr2,
-              "enclave-hash": $enclave_hash,
-              "config-hash": $config_hash,
-              "config-url": $config_url,
-              "build-workflow": $build_workflow,
-              "git-sha": $git_sha
-            }' > /tmp/measurements.json
-
-          cp "${{ env.CONFIG_PATH }}" /tmp/committed-config.json
-          CAS_DISPLAY_TAG=$(sed -E 's/^([[:xdigit:]]{12})[[:xdigit:]]{52}$/\1/' <<< "${{ env.CAS_IMAGE_TAG }}")
-          bash scripts/publish-nitro-release.sh "$RELEASE_TAG" \
-            "[Nitro/CAS] ${{ env.CHAIN }} @ ${CAS_DISPLAY_TAG}" \
-            /tmp/measurements.json /tmp/committed-config.json
-
           # OCI labels. Embed key values and link to release for full details
-          BUILDCTX=$(mktemp -d)
+          BUILDCTX=$(mktemp -d "${TMPDIR:-/tmp}/cas-release-build.XXXXXXXX")
           {
             echo "FROM enclaver-cas"
             echo 'LABEL enclave.pcr0="${{ env.PCR0 }}"'
@@ -293,8 +264,53 @@ jobs:
             echo 'LABEL build.workflow.url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"'
           } > "$BUILDCTX/Dockerfile"
           docker build -t "${{ env.EIF_TAG }}" "$BUILDCTX"
-          rm -rf "$BUILDCTX" /tmp/measurements.json
+          rm -rf "$BUILDCTX"
           docker push "${{ env.EIF_TAG }}"
+          RUNNER_DIGEST=$(docker buildx imagetools inspect "$EIF_TAG" --format '{{json .Manifest}}' \
+            | jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))')
+          RUNNER_PINNED="${EIF_IMAGE_NAME}@${RUNNER_DIGEST}"
+
+          # measurements.json. Source of truth for all verifiable values
+          jq -n \
+            --arg chain "${{ env.CHAIN }}" \
+            --arg cas_image "${{ env.CAS_IMAGE_PATH }}" \
+            --arg runner_image "${{ env.EIF_TAG }}" \
+            --arg runner_image_pinned "$RUNNER_PINNED" \
+            --arg run_attempt "$GITHUB_RUN_ATTEMPT" \
+            --argjson enforce_config "$ENFORCE_CONFIG" \
+            --arg pcr0 "${{ env.PCR0 }}" \
+            --arg pcr1 "${{ env.PCR1 }}" \
+            --arg pcr2 "${{ env.PCR2 }}" \
+            --arg enclave_hash "${{ env.ENCLAVE_HASH }}" \
+            --arg config_hash "${{ env.CONFIG_HASH }}" \
+            --arg config_url "${CONFIG_URL}" \
+            --arg build_workflow "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --arg git_sha "${{ github.sha }}" \
+            '{
+              chain: $chain,
+              "tee-type": "AWS Nitro (CAS)",
+              "cas-image": $cas_image,
+              "runner-image": $runner_image,
+              "runner-image-pinned": $runner_image_pinned,
+              "build-run-attempt": $run_attempt,
+              "enforce-config": $enforce_config,
+              pcr0: $pcr0,
+              pcr1: $pcr1,
+              pcr2: $pcr2,
+              "enclave-hash": $enclave_hash,
+              "config-hash": $config_hash,
+              "config-url": $config_url,
+              "build-workflow": $build_workflow,
+              "git-sha": $git_sha
+            }' > /tmp/measurements.json
+
+          cp "${{ env.CONFIG_PATH }}" /tmp/committed-config.json
+          CAS_DISPLAY_TAG=$(sed -E 's/^([[:xdigit:]]{12})[[:xdigit:]]{52}$/\1/' <<< "${{ env.CAS_IMAGE_TAG }}")
+          bash scripts/publish-nitro-release.sh "$RELEASE_TAG" \
+            "[Nitro/CAS] ${{ env.CHAIN }} @ ${CAS_DISPLAY_TAG}" \
+            /tmp/measurements.json /tmp/committed-config.json
+
+          rm -f /tmp/measurements.json /tmp/committed-config.json
 
       - name: Summary
         run: |
