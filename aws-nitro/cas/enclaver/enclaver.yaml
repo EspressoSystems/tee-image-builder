@@ -13,7 +13,7 @@ ingress:
   # Sequencer broadcast relay — serves the outbound feed WebSocket to downstream clients
   - listen_port: 9643
 egress:
-  # Permissive for the first deployment, matching the batch-poster pattern.
+  # Permissive for the first deployment.
   # Tighten in production by replacing the wildcards with explicit host:port
   # entries for: AWS Secrets Manager / KMS / STS in your region, your Espresso
   # query host, L1 WS endpoint, sequencer feed host, and AnyTrust endpoint.

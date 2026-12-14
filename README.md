@@ -4,7 +4,7 @@ Build AWS Nitro Enclave runner images for CAS and OP integrations.
 
 ## Setup
 
-Install the repository's formatting and credential-check hooks:
+Install the repository's JSON formatting and validation hooks:
 
 ```bash
 .githooks/install.sh

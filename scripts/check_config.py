@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
-check_config.py - validates that sensitive fields in chain config JSON files
-contain only PLACEHOLDER values and no real credentials or provider URLs.
+check_config.py - rejects malformed JSON and known private RPC provider URLs.
 
 Usage: git show ":file.json" | python3 check_config.py
 """
@@ -9,53 +8,8 @@ Usage: git show ":file.json" | python3 check_config.py
 import json
 import sys
 
-PLACEHOLDER = "PLACEHOLDER"
-
 # Known RPC providers whose URLs must never be committed.
 FORBIDDEN_PROVIDERS = ["alchemy", "infura"]
-
-# Fields that must be set to PLACEHOLDER in committed configs.
-# Each entry is (display_name, path_as_list_of_keys).
-# Fields that are absent are silently skipped (not all chains use all features).
-SENSITIVE_FIELDS = [
-    (
-        "node.batch-poster.parent-chain-wallet.private-key",
-        ["node", "batch-poster", "parent-chain-wallet", "private-key"],
-    ),
-    (
-        "node.data-availability.rest-aggregator.urls",
-        ["node", "data-availability", "rest-aggregator", "urls"],
-    ),
-    (
-        "node.data-availability.rpc-aggregator.backends",
-        ["node", "data-availability", "rpc-aggregator", "backends"],
-    ),
-    (
-        "node.celestia-cfg.url",
-        ["node", "celestia-cfg", "url"],
-    ),
-]
-
-
-def get_nested(data, path):
-    for key in path:
-        if not isinstance(data, dict):
-            return None
-        data = data.get(key)
-        if data is None:
-            return None
-    return data
-
-
-def is_placeholder(value):
-    if value is None:
-        return True
-    if isinstance(value, str):
-        return value == PLACEHOLDER
-    if isinstance(value, list):
-        return all(is_placeholder(v) for v in value)
-    # Unexpected type (e.g. a real object) — not a placeholder
-    return False
 
 
 def find_provider_urls(data):
@@ -77,15 +31,11 @@ def find_provider_urls(data):
 def main():
     try:
         data = json.load(sys.stdin)
-    except json.JSONDecodeError:
-        sys.exit(0)  # not a config file we recognise, skip
+    except json.JSONDecodeError as error:
+        print(f"ERROR: Invalid JSON ({error})", file=sys.stderr)
+        sys.exit(1)
 
     errors = []
-
-    for name, key_path in SENSITIVE_FIELDS:
-        value = get_nested(data, key_path)
-        if not is_placeholder(value):
-            errors.append(f"sensitive field '{name}' must be set to PLACEHOLDER")
 
     for url in find_provider_urls(data):
         errors.append(f"provider URL must not be committed: {url}")

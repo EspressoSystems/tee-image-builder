@@ -228,7 +228,7 @@ jobs:
             exit 1
           fi
 
-          # Compute keccak hash of PCR0 (same as Arb workflow)
+          # Compute the on-chain enclave hash from PCR0.
           ENCLAVE_HASH=$(cast keccak "0x${PCR0}")
           echo "ENCLAVE_HASH=${ENCLAVE_HASH}" >> $GITHUB_ENV
 
