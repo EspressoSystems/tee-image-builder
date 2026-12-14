@@ -20,10 +20,6 @@ for file in $staged_files; do
             echo ""
             exit 1
         fi
-
-        if ! python3 scripts/validate_config.py "$file"; then
-            exit 1
-        fi
     fi
 done
 

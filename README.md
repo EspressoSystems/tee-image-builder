@@ -17,8 +17,8 @@ Install the repository's formatting and credential-check hooks:
 | CAS | [cas.yml](.github/workflows/cas.yml) | [chain-configs/cas/](chain-configs/cas/) |
 | OP | [nitro-op-poster.yml](.github/workflows/nitro-op-poster.yml) | [chain-configs/op/](chain-configs/op/) |
 
-The legacy Arb poster pipeline remains pending its separate retirement.
-ApeChain uses the CAS configuration.
+ApeChain uses CAS. The legacy Arb poster build is retired; published images and
+releases remain available.
 
 See the [CAS build guide](aws-nitro/cas/README.md) or
 [OP build guide](aws-nitro/op/README.md) for the required inputs.
