@@ -1,9 +1,9 @@
 # Inner image for CAS Nitro Enclave deployment.
 #
 # Consumed by `enclaver build` (see ../enclaver/enclaver.yaml) and wrapped into
-# an EIF. Every byte here contributes to PCR0 — including the committed config
-# copied in below — so changing this file or the chosen chain-config changes the
-# attestation identity and requires a KMS policy update.
+# an EIF. The resulting filesystem, including the committed config copied below,
+# contributes to PCR0. Changed measurements require enclave-hash authorization.
+# The current CAS deployment module does not provision PCR0-bound KMS policies.
 #
 # Build context is the repo root (see .github/workflows/cas.yml) so the COPY
 # below can reach chain-configs/cas/.
@@ -26,9 +26,8 @@ ENV AWS_REGION=${AWS_REGION} \
     CAS_CONFIG_PATH=/etc/cas/config.json \
     RUST_LOG=${RUST_LOG}
 
-# Bake the committed config. PCR0 attests to these exact bytes; an attacker
-# swapping the file post-build invalidates PCR0 and the KMS policy refuses the
-# secret. World-readable so a non-root USER in the source image can still read.
+# Bake the committed config. PCR0 attests to these bytes; the contract authorizes
+# the enclave hash. World-readable so a non-root USER in the source image can read.
 #
 # We pre-create /etc/cas with 0755 as root. Otherwise BuildKit's COPY auto-
 # creates the intermediate directory with the file's --chmod (0644), which
