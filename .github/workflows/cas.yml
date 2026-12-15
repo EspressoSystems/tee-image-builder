@@ -10,7 +10,7 @@
 # Config source of truth: chain-configs/cas/<chain>.json
 #   The config is baked into the image, so its bytes are part of PCR0.
 #   CONFIG_HASH is computed with jq and embedded as an env var/label for ops
-#   correlation — PCR0 + KMS attestation is what actually enforces integrity.
+#   correlation — the contract-authorized PCR0 identifies the measured enclave.
 #
 #   Excluded from the hash (runtime-injected from AWS Secrets Manager, trusted
 #   via IAM rather than measurement):

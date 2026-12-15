@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared release publisher for Nitro/Arb, Nitro/CAS and Nitro/OP.
+# Shared release publisher for CAS and OP enclave builds.
 # Usage: bash scripts/publish-nitro-release.sh TAG TITLE MEASUREMENTS_JSON [ASSET...]
 # Assets accept gh's path#display-name syntax.
 # RELEASE_IMMUTABLE=true opts into create-only publishing (used by CAS).
