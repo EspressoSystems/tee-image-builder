@@ -51,10 +51,9 @@ on:
           Registry URL to pull the op-batcher images from. Both
           op-batcher-enclave-app and op-batcher-tee must be published
           there under the same tag, e.g.:
-          ghcr.io/espressosystems/optimism-espresso-integration (default)
-          ghcr.io/espressosystems/optimism
+          ghcr.io/celo-org/optimism (default)
         required: false
-        default: 'ghcr.io/espressosystems/optimism-espresso-integration'
+        default: 'ghcr.io/celo-org/optimism'
       cpu_count:
         description: >
           Number of vCPUs to allocate to the enclave (e.g. 2).
@@ -68,7 +67,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  SOURCE_REPO: ${{ github.event.inputs.source_repo || 'ghcr.io/espressosystems/optimism-espresso-integration' }}
+  SOURCE_REPO: ${{ github.event.inputs.source_repo || 'ghcr.io/celo-org/optimism' }}
   EIF_IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/aws-nitro-op-poster
   CHAIN: ${{ github.event.inputs.chain || 'celo-testnet' }}
 
@@ -99,7 +98,7 @@ jobs:
 
       - name: Resolve tag and pull images
         run: |
-          RESOLVED_TAG="${{ github.event.inputs.tag || 'celo-integration-rebase-17' }}"
+          RESOLVED_TAG="${{ github.event.inputs.tag || 'espresso-batcher' }}"
           echo "RESOLVED_TAG=${RESOLVED_TAG}" >> $GITHUB_ENV
           echo "Using tag: ${RESOLVED_TAG}"
 
@@ -112,14 +111,14 @@ jobs:
           SRC="${SRC#*://}"
           case "$SRC" in
             github.com/*)
-              echo "::error::source_repo is a GitHub repo URL, not a registry: '${SOURCE_REPO}'. Use the registry that publishes the images, e.g. ghcr.io/espressosystems/optimism."
+              echo "::error::source_repo is a GitHub repo URL, not a registry: '${SOURCE_REPO}'. Use the registry that publishes the images, e.g. ghcr.io/celo-org/optimism."
               exit 1 ;;
           esac
           # A registry host, then at least one path segment. Requiring a dot or
           # port in the host also catches a bare owner/repo, which docker would
           # silently resolve against Docker Hub.
           if ! printf '%s' "$SRC" | grep -Eq '^[a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]+)?(/[a-z0-9._-]+)+$'; then
-            echo "::error::source_repo '${SOURCE_REPO}' is not a registry path, e.g. ghcr.io/espressosystems/optimism."
+            echo "::error::source_repo '${SOURCE_REPO}' is not a registry path, e.g. ghcr.io/celo-org/optimism."
             exit 1
           fi
           # Persist the normalised value so the run summary reports what was

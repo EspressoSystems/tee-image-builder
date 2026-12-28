@@ -12,7 +12,7 @@ The outer image is scratch-based — no shell or standard tools — so `run-eif.
 
 ## Source images
 
-The build pulls two images from `ghcr.io/espressosystems/optimism-espresso-integration`:
+The build pulls two images from `ghcr.io/celo-org/optimism`:
 
 | Image | Purpose |
 |-------|---------|
@@ -25,19 +25,21 @@ Both are pinned to their `sha256` digest at build time so re-runs always produce
 
 ### Automatically
 
-The workflow runs on every push and pull request to `main`, using the default tag `celo-integration-rebase-17`.
+The workflow runs on every push and pull request to `main`, using the default tag `espresso-batcher`.
 
 ### Manually
 
 Trigger via GitHub Actions UI (on `main` branch) or via CLI:
 
 ```bash
-gh workflow run build-eif-op.yml \
+gh workflow run nitro-op-poster.yml \
   --ref <branch> \
   --field tag=<image-tag>
 ```
 
-Where `<image-tag>` is any tag published to the espressosystems source registry — typically a branch name (e.g. `light-client-env-to-enclave-sh`), a release tag, or a commit SHA.
+Where `<image-tag>` is any tag published to the source registry, typically `espresso-batcher`, the image of the `espresso/batcher` branch ([celo-org/optimism#459](https://github.com/celo-org/optimism/pull/459)).
+
+The source images are not rebuilt when that branch changes. To pick up new commits, first run the [Build and Push Espresso Enclave Images](https://github.com/celo-org/optimism/actions/workflows/espresso-enclave-images.yaml) workflow in `celo-org/optimism` on `espresso/batcher`, then run this one.
 
 The workflow will:
 1. Pull and pin both source images by digest
